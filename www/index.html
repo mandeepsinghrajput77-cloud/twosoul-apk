@@ -86,6 +86,7 @@
         <video id="remote-cam" class="cam" autoplay playsinline></video>
       </div>
       <button class="secondary" onclick="startCamera()">📹 Turn On Camera & Mic</button>
+      <div style="display:flex;gap:8px;margin-top:8px;"><button onclick="shareMiniBrowser()" style="margin-top:0;">🌐 Share Link (Mini Browser)</button><button class="danger" onclick="reportRoom()" style="width:auto;padding:10px 14px;margin-top:0;">🚨 Report</button></div>
       <div class="emoji-bar">
         <button class="emoji-btn" onclick="sendEmoji('❤️')">❤️</button>
         <button class="emoji-btn" onclick="sendEmoji('😂')">😂</button>
@@ -128,6 +129,7 @@
     document.getElementById('local-file').classList.toggle('hidden', type !== 'local_video');
   }
 
+  window.addEventListener("online", () => { const f = document.querySelector("#media-box iframe"); if (f) f.src = f.src; });
   window.onload = () => {
     const roomId = new URLSearchParams(window.location.search).get('room');
     roomId ? joinRoom(roomId, false) : loadPublicRooms();
@@ -231,6 +233,7 @@
     c.on('data', d => {
       if (d.type === 'chat') { appendChat(d.user, d.text); dataConns.forEach(x => { if (x !== c && x.open) x.send(d); }); }
       else if (d.type === 'emoji') { spawnEmoji(d.e); dataConns.forEach(x => { if (x !== c && x.open) x.send(d); }); }
+      else if (d.type === 'link') { openInMiniBrowser(d.url, true); dataConns.forEach(x => { if (x !== c && x.open) x.send(d); }); }
     });
     c.on('close', () => { dataConns = dataConns.filter(x => x !== c); updateBadge(); });
   }
@@ -273,6 +276,28 @@
     }
   }
 
+  function shareMiniBrowser() {
+    const u = prompt("Paste Instagram, Facebook, or any Website link to open together:");
+    if (!u || !u.trim()) return;
+    const cleanU = u.trim().startsWith("http") ? u.trim() : "https://" + u.trim();
+    dataConns.forEach(c => { if (c.open) c.send({ type: 'link', url: cleanU }); });
+    openInMiniBrowser(cleanU, false);
+  }
+  async function openInMiniBrowser(url, fromPartner) {
+    if (fromPartner && !confirm("Partner shared a link:\n" + url + "\n\nOpen in Mini Browser?")) return;
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
+      await window.Capacitor.Plugins.Browser.open({ url });
+    } else {
+      window.open(url, "_blank");
+    }
+  }
+  function reportRoom() {
+    if (confirm("Report this room for inappropriate content and leave immediately?")) {
+      roomsRef.get(currentRoomId).put({ burned: true });
+      alert("Room reported and blocked. Thank you for keeping 2 Soul safe.");
+      leaveRoom();
+    }
+  }
   function sendEmoji(e) { spawnEmoji(e); dataConns.forEach(c => { if (c.open) c.send({ type: 'emoji', e }); }); }
   function spawnEmoji(e) {
     const el = document.createElement('div');
