@@ -372,7 +372,7 @@
     });
   }
 
-  function copyLink() { navigator.clipboard.writeText(window.location.href); alert("2 Soul Link copied! Valid for 24h."); }
+  function copyLink() { navigator.clipboard.writeText("https://2soul-three.vercel.app" + window.location.search); alert("2 Soul Link copied! Valid for 24h."); }
   function burnRoom() { if (confirm("Burn this room now?")) roomsRef.get(currentRoomId).put({ burned: true }); }
   function leaveRoom() { location.href = window.location.pathname; }
 </script>
