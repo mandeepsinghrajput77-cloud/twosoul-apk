@@ -12,10 +12,12 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Setup Fresh Android & Build APK
+      - name: Build Android APK
         run: |
-          rm -rf android
-          npm install
+          rm -rf android package.json package-lock.json capacitor.config.json
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "2 Soul" "com.angira.twosoul" --web-dir=www
           npx cap add android
           sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" /><uses-permission android:name="android.permission.CAMERA" /><uses-permission android:name="android.permission.RECORD_AUDIO" /><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />|' android/app/src/main/AndroidManifest.xml
           cd android
