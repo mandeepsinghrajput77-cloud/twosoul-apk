@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2 Soul - 24h Live Connection</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; margin: 0; padding: 0; }
+    body { background: #0f172a; color: #f8fafc; padding: 14px; }
+    .container { max-width: 600px; margin: auto; }
+    header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #1e293b; }
+    h1 { font-size: 1.5rem; color: #38bdf8; }
+    .badge { background: #ef4444; font-size: 0.75rem; padding: 3px 8px; border-radius: 12px; font-weight: bold; }
+    .card { background: #1e293b; padding: 14px; border-radius: 12px; margin-top: 14px; }
+    input, select, button { width: 100%; padding: 10px; margin-top: 8px; border-radius: 8px; border: none; font-size: 0.95rem; }
+    input, select { background: #0f172a; color: white; border: 1px solid #334155; }
+    button { background: #38bdf8; color: #0f172a; font-weight: bold; cursor: pointer; }
+    button.danger { background: #ef4444; color: white; }
+    button.secondary { background: #334155; color: white; }
+    .room-item { display: flex; justify-content: space-between; align-items: center; background: #0f172a; padding: 12px; border-radius: 8px; margin-top: 10px; border: 1px solid #334155; }
+    .hidden { display: none; }
+    .video-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    video.cam { width: 100%; height: 120px; background: #000; border-radius: 8px; object-fit: cover; }
+    #media-box { width: 100%; margin-top: 10px; border-radius: 8px; overflow: hidden; background: #000; }
+    #chat-box { height: 160px; overflow-y: auto; background: #0f172a; padding: 10px; border-radius: 8px; margin-top: 10px; font-size: 0.9rem; }
+    .msg { margin-bottom: 6px; }
+    .msg span { color: #38bdf8; font-weight: bold; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>2 Soul 💞</h1>
+    <span class="badge">24h Auto-Wipe • ₹0</span>
+  </header>
+
+  <div id="lobby-view">
+    <div class="card">
+      <h3>Create a 24-Hour Room</h3>
+      <input type="text" id="room-title" placeholder="Room Title (e.g. Movie Night / Study)" />
+      <select id="room-privacy">
+        <option value="true">🌍 Public Room (Show on Home Page)</option>
+        <option value="false">🔒 Private Couple/Group Link</option>
+      </select>
+      <select id="media-type" onchange="toggleInput()">
+        <option value="url_video">🎬 Online Video / Direct MP4 Link</option>
+        <option value="local_video">📱 Phone Gallery Movie (Zero Upload)</option>
+        <option value="book">📖 Book / PDF Link</option>
+        <option value="post">🖼️ Image / Post Link</option>
+      </select>
+      <input type="text" id="media-url" placeholder="Paste MP4 Video, PDF, or Image URL..." />
+      <input type="file" id="local-file" accept="video/*" class="hidden" />
+      <button onclick="createRoom()">Create & Start Live Room</button>
+    </div>
+
+    <div class="card">
+      <h3>🔥 Live Public Rooms (Make Friends)</h3>
+      <div id="public-rooms-list"><p style="color:#94a3b8; margin-top:8px;">Scanning live rooms...</p></div>
+    </div>
+  </div>
+
+  <div id="room-view" class="hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 id="active-title">Room</h3>
+        <span style="color:#fbbf24; font-size:0.85rem;">24h Active</span>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:8px;">
+        <button class="secondary" onclick="copyLink()">🔗 Copy Link</button>
+        <button class="danger" onclick="burnRoom()">🔥 Burn Now</button>
+      </div>
+      <div id="media-box"></div>
+      <div class="video-grid">
+        <video id="local-cam" class="cam" autoplay muted playsinline></video>
+        <video id="remote-cam" class="cam" autoplay playsinline></video>
+      </div>
+      <button class="secondary" onclick="startCamera()">📹 Turn On Camera & Mic</button>
+      <div id="chat-box"></div>
+      <div style="display:flex; gap:6px; margin-top:8px;">
+        <input type="text" id="chat-input" placeholder="Say something (no history)..." style="margin-top:0;" />
+        <button onclick="sendChat()" style="width:90px; margin-top:0;">Send</button>
+      </div>
+      <button class="secondary" onclick="leaveRoom()" style="margin-top:10px;">⬅ Back to Home</button>
+    </div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/gun/gun.js"></script>
+<script src="https://https://unpkg.com"></script>
+<script>
+  const gun = Gun(['https://https://herokuapp.com', 'https://peer.wallie.io/gun']);
+  const roomsRef = gun.get('2soul_v1_rooms_2026');
+  let currentRoomId = null, peer = null, myStream = null, localMovieStream = null;
+  const userName = "Soul_" + Math.floor(100 + Math.random() * 900);
+  const LIMIT_24H = 24 * 60 * 60 * 1000;
+
+  function toggleInput() {
+    const type = document.getElementById('media-type').value;
+    document.getElementById('media-url').classList.toggle('hidden', type === 'local_video');
+    document.getElementById('local-file').classList.toggle('hidden', type !== 'local_video');
+  }
+
+  window.onload = () => {
+    const roomId = new URLSearchParams(window.location.search).get('room');
+    roomId ? joinRoom(roomId) : loadPublicRooms();
+  };
+
+  function loadPublicRooms() {
+    const list = document.getElementById('public-rooms-list');
+    const rendered = {};
+    roomsRef.map().on((room, id) => {
+      if (!room || room.burned || !room.isPublic) {
+        const el = document.getElementById('room-' + id);
+        if (el) el.remove();
+        return;
+      }
+      if (Date.now() - room.createdAt > LIMIT_24H) {
+        roomsRef.get(id).put({ burned: true });
+        return;
+      }
+      if (!rendered[id]) {
+        rendered[id] = true;
+        if (list.innerHTML.includes('Scanning')) list.innerHTML = '';
+        const hrs = Math.max(1, Math.round(24 - (Date.now() - room.createdAt) / 3600000));
+        const div = document.createElement('div');
+        div.id = 'room-' + id;
+        div.className = 'room-item';
+        div.innerHTML = '<div><strong>' + room.title + '</strong><div style="font-size:0.8rem;color:#94a3b8;">' + room.mediaType.toUpperCase() + ' • ' + hrs + 'h left</div></div><button style="width:auto;padding:6px 14px;" onclick="joinRoom(\'' + id + '\')">Join</button>';
+        list.prepend(div);
+      }
+    });
+  }
+  function createRoom() {
+    const title = document.getElementById('room-title').value || "2 Soul Live Room";
+    const isPublic = document.getElementById('room-privacy').value === 'true';
+    const mediaType = document.getElementById('media-type').value;
+    const mediaUrl = document.getElementById('media-url').value || "https://https://w3schools.com";
+    const id = Math.random().toString(36).substring(2, 9);
+    roomsRef.get(id).put({ title, isPublic, mediaType, mediaUrl, createdAt: Date.now(), burned: false, isPlaying: false, videoTime: 0 });
+    joinRoom(id, true);
+  }
+
+  function joinRoom(id, isHost = false) {
+    currentRoomId = id;
+    window.history.pushState({}, '', '?room=' + id);
+    document.getElementById('lobby-view').classList.add('hidden');
+    document.getElementById('room-view').classList.remove('hidden');
+    const roomNode = roomsRef.get(id);
+    let ready = false;
+
+    roomNode.on((room) => {
+      if (!room) return;
+      if (room.burned || (Date.now() - room.createdAt > LIMIT_24H)) {
+        alert("Room expired (24h limit) or burned!");
+        location.href = window.location.pathname;
+        return;
+      }
+      document.getElementById('active-title').innerText = room.title;
+      if (!ready) { ready = true; renderMedia(room, roomNode, isHost); }
+      const vid = document.getElementById('sync-video');
+      if (vid && room.mediaType === 'url_video') {
+        if (Math.abs(vid.currentTime - room.videoTime) > 2) vid.currentTime = room.videoTime;
+        room.isPlaying ? vid.play().catch(()=>{}) : vid.pause();
+      }
+    });
+
+    const seen = {};
+    roomNode.get('chat').map().on((msg, mId) => {
+      if (!msg || seen[mId] || (Date.now() - msg.time > LIMIT_24H)) return;
+      seen[mId] = true;
+      const box = document.getElementById('chat-box');
+      box.innerHTML += '<div class="msg"><span>' + msg.user + ':</span> ' + msg.text + '</div>';
+      box.scrollTop = box.scrollHeight;
+    });
+  }
+
+  function renderMedia(room, roomNode, isHost) {
+    const box = document.getElementById('media-box');
+    if (room.mediaType === 'url_video') {
+      box.innerHTML = '<video id="sync-video" width="100%" controls src="' + room.mediaUrl + '"></video>';
+      const vid = document.getElementById('sync-video');
+      vid.onplay = () => roomNode.put({ isPlaying: true, videoTime: vid.currentTime });
+      vid.onpause = () => roomNode.put({ isPlaying: false, videoTime: vid.currentTime });
+    } else if (room.mediaType === 'local_video') {
+      const file = document.getElementById('local-file').files[0];
+      if (isHost && file) {
+        box.innerHTML = '<video id="local-movie" width="100%" controls src="' + URL.createObjectURL(file) + '"></video>';
+        const vid = document.getElementById('local-movie');
+        vid.onplay = () => {
+          localMovieStream = vid.captureStream ? vid.captureStream() : vid.mozCaptureStream();
+          initStream(roomNode, localMovieStream);
+        };
+      } else {
+        box.innerHTML = '<video id="remote-movie" width="100%" controls autoplay playsinline></video><p style="padding:8px;font-size:0.85rem;color:#38bdf8;">Waiting for Host stream...</p>';
+        initStream(roomNode, null);
+      }
+    } else if (room.mediaType === 'book') {
+      box.innerHTML = '<iframe src="https://https://google.com' + encodeURIComponent(room.mediaUrl) + '&embedded=true" style="width:100%;height:300px;border:none;"></iframe>';
+    } else {
+      box.innerHTML = '<img src="' + room.mediaUrl + '" style="width:100%;max-height:300px;object-fit:contain;" />';
+    }
+  }
+
+  function initStream(roomNode, stream) {
+    peer = new Peer();
+    peer.on('open', id => {
+      roomNode.get('moviePeer').put({ id });
+      if (!stream) {
+        roomNode.get('moviePeer').on(d => {
+          if (d && d.id && d.id !== id) {
+            peer.call(d.id, new MediaStream()).on('stream', s => {
+              const rm = document.getElementById('remote-movie');
+              if (rm) rm.srcObject = s;
+            });
+          }
+        });
+      }
+    });
+    peer.on('call', call => call.answer(stream || new MediaStream()));
+  }
+
+  function sendChat() {
+    const inp = document.getElementById('chat-input');
+    if (!inp.value.trim()) return;
+    roomsRef.get(currentRoomId).get('chat').set({ user: userName, text: inp.value, time: Date.now() });
+    inp.value = '';
+  }
+
+  async function startCamera() {
+    myStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    document.getElementById('local-cam').srcObject = myStream;
+    const camPeer = new Peer();
+    const roomNode = roomsRef.get(currentRoomId);
+    camPeer.on('open', id => {
+      roomNode.get('camPeer').put({ id });
+      roomNode.get('camPeer').on(d => {
+        if (d && d.id && d.id !== id) {
+          camPeer.call(d.id, myStream).on('stream', s => document.getElementById('remote-cam').srcObject = s);
+        }
+      });
+    });
+    camPeer.on('call', call => {
+      call.answer(myStream);
+      call.on('stream', s => document.getElementById('remote-cam').srcObject = s);
+    });
+  }
+
+  function copyLink() { navigator.clipboard.writeText(window.location.href); alert("2 Soul Link copied! Valid for 24h."); }
+  function burnRoom() { if (confirm("Burn this room now?")) roomsRef.get(currentRoomId).put({ burned: true }); }
+  function leaveRoom() { location.href = window.location.pathname; }
+</script>
+</body>
+</html>
