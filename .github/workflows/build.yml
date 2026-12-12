@@ -12,7 +12,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Setup Capacitor, Mini Browser & Signed APK
+      - name: Build Signed Release APK
         run: |
           rm -rf android package.json package-lock.json capacitor.config.json
           npm init -y
@@ -20,13 +20,28 @@ jobs:
           npx cap init "2 Soul" "com.angira.twosoul" --web-dir=www
           npx cap add android
           sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" /><uses-permission android:name="android.permission.CAMERA" /><uses-permission android:name="android.permission.RECORD_AUDIO" /><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />|' android/app/src/main/AndroidManifest.xml
-          keytool -genkey -v -keystore release.keystore -alias twosoul -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=2Soul, OU=Dev, O=Angira, L=Dhanbad, S=Jharkhand, C=IN"
+          keytool -genkey -v -keystore android/app/release.keystore -alias twosoul -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=2Soul, OU=Dev, O=Angira, L=Dhanbad, S=Jharkhand, C=IN"
+          cat << 'GRADLE' >> android/app/build.gradle
+android {
+    signingConfigs {
+        release {
+            storeFile file("release.keystore")
+            storePassword "123456"
+            keyAlias "twosoul"
+            keyPassword "123456"
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+        }
+    }
+}
+GRADLE
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease
-          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -n 1)/zipalign -v 4 app/build/outputs/apk/release/app-release-unsigned.apk ../2Soul-aligned.apk
-          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -n 1)/apksigner sign --ks ../release.keystore --ks-pass pass:123456 --key-pass pass:123456 --out ../2Soul-Release-Signed.apk ../2Soul-aligned.apk
       - uses: actions/upload-artifact@v4
         with:
           name: 2Soul-Store-Signed-APK
-          path: 2Soul-Release-Signed.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
