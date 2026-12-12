@@ -1,7 +1,9 @@
 name: Build Store-Ready Signed APK
 on: [push]
+
 jobs:
   build:
+    name: 2Soul-Store-Signed-APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,6 +14,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+
       - name: Build Unsigned Release APK
         run: |
           rm -rf android package.json package-lock.json capacitor.config.json
@@ -20,23 +23,19 @@ jobs:
           npx cap init "2 Soul" "com.angira.twosoul" --web-dir=www
           npx cap add android
           sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" /><uses-permission android:name="android.permission.CAMERA" /><uses-permission android:name="android.permission.RECORD_AUDIO" /><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />|' android/app/src/main/AndroidManifest.xml
+          
           keytool -genkey -v -keystore release.keystore -alias twosoul -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=2Soul, OU=Dev, O=Angira, L=Dhanbad, S=Jharkhand, C=IN"
+          
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease
-      - name: Sign APK
-        uses: r0adkll/sign-android-release@v1
-        with:
-          releaseDirectory: android/app/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
-          alias: twosoul
-          keyStorePassword: 123456
-          keyPassword: 123456
-        continue-on-error: true
-      - name: Manual Sign & Upload
+
+      - name: Align and Sign APK
         run: |
-          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore release.keystore -storepass 123456 android/app/build/outputs/apk/release/app-release-unsigned.apk twosoul
-          mv android/app/build/outputs/apk/release/app-release-unsigned.apk 2Soul-Release-Signed.apk
+          BUILD_TOOLS=$(find $ANDROID_HOME/build-tools -maxdepth 1 -type d | sort -V | tail -n 1)
+          $BUILD_TOOLS/zipalign -v -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          $BUILD_TOOLS/apksigner sign --ks release.keystore --ks-key-alias twosoul --ks-pass pass:123456 --key-pass pass:123456 --out 2Soul-Release-Signed.apk aligned.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: 2Soul-Store-Signed-APK
