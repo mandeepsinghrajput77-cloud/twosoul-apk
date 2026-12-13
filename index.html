@@ -34,6 +34,7 @@
     .msg { margin-bottom: 6px; }
     .msg span { color: #38bdf8; font-weight: bold; }
   </style>
+<script src="https://youtube.com"></script>
 </head>
 <body>
 <div class="container">
@@ -80,7 +81,12 @@
         <button class="secondary" onclick="copyLink()">🔗 Copy Invite Link</button>
         <button class="danger" onclick="burnRoom()">🔥 Burn Now</button>
       </div>
-      <div id="media-box"></div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+    <button style="flex:1;padding:10px;border:none;border-radius:8px;background:#22c55e;color:#fff;font-weight:bold;font-size:0.9rem;cursor:pointer;" onclick="shareWhatsApp()">💬 WhatsApp</button>
+    <button style="flex:1;padding:10px;border:none;border-radius:8px;background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888);color:#fff;font-weight:bold;font-size:0.9rem;cursor:pointer;" onclick="shareInstagram()">📸 Instagram</button>
+</div>
+<div id="media-box"></div>
+<button id="sync-btn" class="primary" style="width:100%;margin-top:8px;background:#0ea5e9;color:#fff;font-weight:bold;" onclick="syncVideoNow()">🔄 Sync Video for Everyone</button>
       <div class="video-grid">
         <video id="local-cam" class="cam" autoplay muted playsinline></video>
         <video id="remote-cam" class="cam" autoplay playsinline></video>
@@ -218,7 +224,27 @@
     });
 
     const hostPeerId = "2soul_v3_" + id;
-    dataPeer = isHost ? new Peer(hostPeerId) : new Peer();
+    dataPeer = isHost ? new Peer(hostPeerId, {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.' + 'google.com:19302' },
+      { urls: 'stun:stun1.l.' + 'google.com:19302' },
+      { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+    ]
+  }
+}) : new Peer({
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.' + 'google.com:19302' },
+      { urls: 'stun:stun1.l.' + 'google.com:19302' },
+      { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+    ]
+  }
+});
     dataPeer.on('open', () => {
       if (!isHost) {
         bindConn(dataPeer.connect(hostPeerId));
@@ -234,6 +260,16 @@
       if (d.type === 'chat') { appendChat(d.user, d.text); dataConns.forEach(x => { if (x !== c && x.open) x.send(d); }); }
       else if (d.type === 'emoji') { spawnEmoji(d.e); dataConns.forEach(x => { if (x !== c && x.open) x.send(d); }); }
       else if (d.type === 'link') { openInMiniBrowser(d.url, true); dataConns.forEach(x => { if (x !== c && x.open) x.send(d); }); }
+            else if (d.type === 'cam_id') {
+                window.partnerCamId = d.id;
+                if (window.myCamPeer && window.myStream && !window.activeCamCall) {
+                    window.activeCamCall = window.myCamPeer.call(d.id, window.myStream); const call = window.activeCamCall;
+                    if (call) call.on('stream', s => { document.getElementById('remote-cam').srcObject = s; });
+                }
+            }
+            else if (d.type === 'sync_yt') {
+                applyVideoSync(d.time, d.playing);
+            }
     });
     c.on('close', () => { dataConns = dataConns.filter(x => x !== c); updateBadge(); });
   }
@@ -259,11 +295,31 @@
         const vid = document.getElementById('local-movie');
         vid.onplay = () => {
           const st = vid.captureStream ? vid.captureStream() : vid.mozCaptureStream();
-          new Peer("2soul_mv_" + currentRoomId).on('call', call => call.answer(st));
+          new Peer("2soul_mv_" + currentRoomId, {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.' + 'google.com:19302' },
+      { urls: 'stun:stun1.l.' + 'google.com:19302' },
+      { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+    ]
+  }
+}).on('call', call => call.answer(st));
         };
       } else {
         box.innerHTML = '<video id="remote-movie" width="100%" controls autoplay playsinline></video><p style="padding:8px;font-size:0.85rem;color:#38bdf8;">Connecting to Host stream...</p>';
-        const gp = new Peer();
+        const gp = new Peer({
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.' + 'google.com:19302' },
+      { urls: 'stun:stun1.l.' + 'google.com:19302' },
+      { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+    ]
+  }
+});
         gp.on('open', () => {
           const call = gp.call("2soul_mv_" + currentRoomId, new MediaStream());
           if (call) call.on('stream', s => document.getElementById('remote-movie').srcObject = s);
@@ -321,21 +377,91 @@
     box.scrollTop = box.scrollHeight;
   }
 
-  async function startCamera() {
-    myStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-    document.getElementById('local-cam').srcObject = myStream;
-    const camPeer = new Peer();
-    const roomNode = roomsRef.get(currentRoomId);
-    camPeer.on('open', id => {
-      roomNode.get('camPeer').put({ id });
-      roomNode.get('camPeer').on(d => {
-        if (d && d.id && d.id !== id) camPeer.call(d.id, myStream).on('stream', s => document.getElementById('remote-cam').srcObject = s);
-      });
-    });
-    camPeer.on('call', call => { call.answer(myStream); call.on('stream', s => document.getElementById('remote-cam').srcObject = s); });
-  }
+  function syncVideoNow() {
+    let t = 0, playing = true;
+    if (window.ytPlayer && typeof window.ytPlayer.getCurrentTime === 'function') {
+        t = window.ytPlayer.getCurrentTime();
+        playing = (window.ytPlayer.getPlayerState() === 1);
+    } else {
+        const v = document.querySelector('#media-box video');
+        if (v) { t = v.currentTime; playing = !v.paused; }
+    }
+    dataConns.forEach(c => { if (c.open) c.send({ type: 'sync_yt', time: t, playing: playing }); });
+    if (typeof roomsRef !== 'undefined' && currentRoomId) {
+        roomsRef.get(currentRoomId).get('syncState').put({ time: t, playing: playing, ts: Date.now() });
+    }
+    alert("✅ Video Synced with Partner!");
+}
 
-  function copyLink() { navigator.clipboard.writeText(LIVE_HOST + shareQuery); alert("Clean 2 Soul Link copied!"); }
+function applyVideoSync(t, playing) {
+    if (window.ytPlayer && typeof window.ytPlayer.seekTo === 'function') {
+        window.ytPlayer.seekTo(t, true);
+        if (playing) window.ytPlayer.playVideo(); else window.ytPlayer.pauseVideo();
+    } else {
+        const v = document.querySelector('#media-box video');
+        if (v) { v.currentTime = t; if (playing) v.play(); else v.pause(); }
+    }
+}
+
+async function startCamera() {
+    try {
+        window.myStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 } }, audio: { echoCancellation: true, noiseSuppression: true } });
+        const localVid = document.getElementById('local-cam');
+        localVid.srcObject = window.myStream;
+        localVid.muted = true;
+
+        window.myCamPeer = new Peer({
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.' + 'google.com:19302' },
+      { urls: 'stun:stun1.l.' + 'google.com:19302' },
+      { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+    ]
+  }
+});
+        window.myCamPeer.on('call', call => {
+            window.activeCamCall = call; call.answer(window.myStream); call.on('close', () => { window.activeCamCall = null; });
+            call.on('stream', s => {
+                document.getElementById('remote-cam').srcObject = s;
+            });
+        });
+
+        window.myCamPeer.on('open', id => {
+            dataConns.forEach(c => { if (c.open) c.send({ type: 'cam_id', id: id }); });
+            setInterval(() => {
+                dataConns.forEach(c => { if (c.open) c.send({ type: 'cam_id', id: id }); });
+            }, 3000);
+            if (window.partnerCamId && !window.activeCamCall) {
+                const call = window.myCamPeer.call(window.partnerCamId, window.myStream);
+                if (call) call.on('stream', s => { document.getElementById('remote-cam').srcObject = s; });
+            }
+        });
+    } catch (err) {
+        alert("Camera/Mic permission allow karein: " + err.message);
+    }
+}
+
+function shareWhatsApp() {
+    const link = (typeof LIVE_HOST !== 'undefined' && typeof shareQuery !== 'undefined') ? (LIVE_HOST + shareQuery) : window.location.href;
+    const msg = encodeURIComponent("💖 Join my 2 Soul Private Live Room (Auto-deletes in 24h): " + link);
+    window.open("https://api.whatsapp.com/send?text=" + msg, "_blank");
+}
+async function shareInstagram() {
+    const link = (typeof LIVE_HOST !== 'undefined' && typeof shareQuery !== 'undefined') ? (LIVE_HOST + shareQuery) : window.location.href;
+    const text = "💖 Join my 2 Soul Private Live Room (24h Auto-Wipe): " + link;
+    if (navigator.share) {
+        try {
+            await navigator.share({ title: '2 Soul Live Room', text: text, url: link });
+            return;
+        } catch (e) {}
+    }
+    navigator.clipboard.writeText(text);
+    alert("📋 Link Copied! Opening Instagram — paste in DM or Story.");
+    window.open("https://instagram.com", "_blank");
+}
+function copyLink() { navigator.clipboard.writeText(LIVE_HOST + shareQuery); alert("Clean 2 Soul Link copied!"); }
   function burnRoom() { if (confirm("Burn this room now?")) roomsRef.get(currentRoomId).put({ burned: true }); }
   function leaveRoom() { location.href = LIVE_HOST; }
 </script>
